@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f1115" />
+  <title>Cook Buddy — Hands-free AI Cooking Companion</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <!-- Top bar -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon" aria-hidden="true">🍳</span>
+      <h1>Cook Buddy</h1>
+    </div>
+    <div class="topbar-right">
+      <span id="statusBadge" class="badge badge-pending">Checking…</span>
+      <button id="drawerToggle" class="btn btn-ghost" aria-expanded="false" aria-controls="drawer" disabled>
+        🧾 Ingredients
+      </button>
+    </div>
+  </header>
+
+  <!-- Ingredients drawer -->
+  <aside id="drawer" class="drawer" aria-hidden="true">
+    <div class="drawer-head">
+      <h2>Scaled Ingredients</h2>
+      <button id="drawerClose" class="btn btn-ghost" aria-label="Close ingredients">✕</button>
+    </div>
+    <p id="drawerMeta" class="muted"></p>
+    <ul id="drawerList" class="ingredient-list"></ul>
+  </aside>
+  <div id="drawerBackdrop" class="backdrop" hidden></div>
+
+  <main class="stage">
+    <!-- Voice orb -->
+    <section class="orb-wrap" aria-live="polite">
+      <div id="orb" class="orb state-idle" aria-hidden="true">
+        <div class="orb-core"></div>
+      </div>
+      <div id="orbLabel" class="orb-label">IDLE</div>
+      <div id="transcript" class="transcript"></div>
+    </section>
+
+    <!-- Message banner (errors / info) -->
+    <div id="banner" class="banner" hidden role="alert"></div>
+
+    <!-- Discovery screen -->
+    <section id="screen-discovery" class="screen active">
+      <div id="keyBanner" class="banner banner-warn" hidden>
+        ⚠️ <strong>API Key Not Set.</strong> Add <code>TAVILY_API_KEY</code> and an LLM key
+        (<code>OPENAI_API_KEY</code>, <code>GEMINI_API_KEY</code> or <code>GROQ_API_KEY</code>) to <code>.env</code>
+        and restart to enable recipe search &amp; coaching.
+      </div>
+      <button id="micBig" class="mic-big" aria-label="Tap and say a dish">
+        <span class="mic-icon" aria-hidden="true">🎙️</span>
+        <span class="mic-text">Tap &amp; say a dish</span>
+        <span class="mic-hint">e.g. “Hyderabadi Biryani for 4”</span>
+      </button>
+      <div class="servings">
+        <span class="servings-label">Servings</span>
+        <button class="btn btn-round" id="servMinus" aria-label="Fewer servings">−</button>
+        <span id="servCount" class="servings-count">2</span>
+        <button class="btn btn-round" id="servPlus" aria-label="More servings">+</button>
+      </div>
+      <div id="loading" class="loading" hidden>
+        <div class="spinner" aria-hidden="true"></div>
+        <span id="loadingText">Searching the web for the best recipe…</span>
+      </div>
+    </section>
+
+    <!-- Prep checklist screen -->
+    <section id="screen-prep" class="screen">
+      <div class="card">
+        <p class="eyebrow" id="prepCuisine"></p>
+        <h2 id="prepTitle" class="title-xl"></h2>
+        <p class="muted" id="prepMeta"></p>
+        <ul id="prepList" class="ingredient-list checklist"></ul>
+        <div class="row">
+          <button id="startCooking" class="btn btn-primary btn-xl">▶ Start Cooking</button>
+          <button id="newDishPrep" class="btn btn-ghost">↺ Different dish</button>
+        </div>
+        <p class="hint">Say <strong>“Start”</strong> or <strong>“Ready”</strong> when everything is out.</p>
+      </div>
+    </section>
+
+    <!-- Active cooking screen -->
+    <section id="screen-active" class="screen">
+      <div class="card step-card">
+        <div class="step-head">
+          <span id="stepProgress" class="eyebrow">Step 1 of 1</span>
+          <span id="dishName" class="muted"></span>
+        </div>
+        <div class="progress"><div id="progressBar" class="progress-bar"></div></div>
+        <p id="stepText" class="step-text"></p>
+        <div id="timerBox" class="timer-box" hidden>
+          <div id="timerDisplay" class="timer">00:00</div>
+          <div id="timerStatus" class="timer-status">Timer running</div>
+          <button id="skipTimer" class="btn btn-ghost">⏩ Skip Timer (Demo)</button>
+        </div>
+        <div id="qcBox" class="qc-box" hidden>
+          <span class="qc-label">Quality check</span>
+          <p id="qcText"></p>
+        </div>
+        <div class="row actions">
+          <button id="btnRepeat" class="btn">🔁 Repeat</button>
+          <button id="btnPause" class="btn">⏸ Pause</button>
+          <button id="btnNext" class="btn btn-primary">Next Step ➜</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Completed screen -->
+    <section id="screen-completed" class="screen">
+      <div class="card center">
+        <div class="done-icon" aria-hidden="true">🎉</div>
+        <h2 class="title-xl">Bon appétit!</h2>
+        <p id="doneText" class="muted"></p>
+        <button id="newDish" class="btn btn-primary btn-xl">Cook something else</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bottom bar -->
+  <footer class="bottombar">
+    <button id="muteBtn" class="btn btn-mute" aria-pressed="false">
+      <span id="muteIcon">🎙️</span>
+      <span id="muteText">Mic On</span>
+    </button>
+    <form id="textForm" class="text-form" autocomplete="off">
+      <input id="textInput" type="text" placeholder="Type a dish or command (next, repeat, ingredients…)" aria-label="Type a dish or command" />
+      <button type="submit" class="btn btn-primary">Send</button>
+    </form>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

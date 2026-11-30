@@ -1,0 +1,5 @@
+# NOTE: .env is intentionally committed (contains hackathon demo API keys).
+.venv/
+venv/
+__pycache__/
+*.pyc

@@ -1,0 +1,15 @@
+services:
+  cook-buddy:
+    build: .
+    ports:
+      - "3000:3000"
+    # Values come from your shell or from a .env file next to this compose file
+    # (Compose reads .env automatically if it exists; it is NOT required).
+    environment:
+      - TAVILY_API_KEY=${TAVILY_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - LLM_PROVIDER=${LLM_PROVIDER:-}
+      - LLM_MODEL=${LLM_MODEL:-}
+    restart: unless-stopped
