@@ -23,8 +23,14 @@ from backend.graph import (
     run_recipe,
     tavily_configured,
 )
+from backend import fallback
 from backend.voice import router as voice_router
 from backend.voice import stt_configured
+
+
+def demo_mode() -> bool:
+    """No full key set (Tavily + an LLM) -> route everything to the built-in fallback."""
+    return not (tavily_configured() and llm_configured())
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -54,22 +60,37 @@ async def upstream_handler(_: Request, exc: UpstreamError):
     return JSONResponse(status_code=502, content={"error": "upstream_error", "message": exc.message})
 
 
+@app.exception_handler(fallback.FallbackNoMatch)
+async def fallback_no_match_handler(_: Request, exc: fallback.FallbackNoMatch):
+    return JSONResponse(
+        status_code=404,
+        content={"error": "not_in_menu", "message": exc.message, "options": fallback.MENU_TITLES},
+    )
+
+
 @app.get("/api/status")
 async def status():
+    demo = demo_mode()
     return {
+        "mode": "demo_fallback" if demo else "live_ai",
         "tavily_configured": tavily_configured(),
         "llm_configured": llm_configured(),
         "stt_configured": stt_configured(),
+        "fallback_recipes": fallback.MENU_TITLES if demo else [],
     }
 
 
 @app.post("/api/recipe")
 async def recipe(req: RecipeRequest):
+    if demo_mode():
+        return fallback.get_recipe(req.query.strip(), req.servings)
     return await run_recipe(req.query.strip(), req.servings)
 
 
 @app.post("/api/coach")
 async def coach(req: CoachRequest):
+    if demo_mode():
+        return fallback.coach(req.recipe, req.current_step, req.user_message.strip(), req.awaiting_quality_check)
     return await run_coach(req.recipe, req.current_step, req.user_message.strip(), req.awaiting_quality_check)
 
 

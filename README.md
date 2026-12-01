@@ -20,6 +20,16 @@ The app boots and shows its main screen without any keys. AI features show a cle
 | `OPENAI_API_KEY` / `GEMINI_API_KEY` / `GROQ_API_KEY` | LLM for recipe formatting and coaching (one is required) |
 | `GROQ_API_KEY` or `OPENAI_API_KEY` | Whisper speech-to-text fallback for browsers without Web Speech |
 
+## Demo mode (no API keys)
+
+If `TAVILY_API_KEY` or an LLM key is missing, Cook Buddy switches to **built-in demo mode** automatically. The badge reads "Demo Mode — API keys not set". In demo mode:
+
+- Cook Buddy asks which of its 5 built-in recipes you'd like: **Masala Maggi, Masala Tea, Mac and Cheese, Upma, Chithranna**. You can also tap the quick-pick buttons.
+- Ingredients are scaled to your servings, and the timers and quality checks work exactly like live mode.
+- Coaching is rule-based. It understands *"yes"*, *"not yet"*, *"add 2 minutes"*, *"how much salt?"*, *"how long?"* and *"what's next?"*
+
+The demo recipes live in `backend/fallback.py`.
+
 ## How to use
 
 1. Tap the mic and say *"Hyderabadi Biryani for 4"*. You can also type it in the bottom bar.
