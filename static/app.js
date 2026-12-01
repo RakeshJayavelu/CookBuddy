@@ -24,6 +24,8 @@
     speaking: false,
     busy: false,
     apiStatus: { tavily_configured: false, llm_configured: false, stt_configured: false },
+    demoMode: false,
+    fallbackRecipes: [],
     timer: { active: false, running: false, remaining: 0, total: 0, endAt: 0, intervalId: null, done: false },
   };
 
@@ -311,8 +313,11 @@
     } finally {
       stopCurrentSpeech = null;
       state.speaking = false;
+      // Keep the mic closed briefly so it can't catch the tail of our own voice,
+      // and so back-to-back replies don't reopen it between sentences.
+      listening.resumeAt = Date.now() + MIC_RESUME_DELAY_MS;
       updateOrb();
-      syncListening();
+      setTimeout(syncListening, MIC_RESUME_DELAY_MS + 20);
     }
   }
 
@@ -389,7 +394,8 @@
   // Speech recognition (Web Speech API, fallback: record -> /api/stt)
   // ------------------------------------------------------------------
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const listening = { rec: null, active: false, wanted: false, restartTimer: null, failures: 0 };
+  const MIC_RESUME_DELAY_MS = 700;
+  const listening = { rec: null, active: false, starting: false, wanted: false, restartTimer: null, failures: 0, resumeAt: 0 };
   let mediaRecorder = null;
 
   function initRecognition() {
@@ -400,8 +406,15 @@
     rec.interimResults = true;
     rec.maxAlternatives = 1;
 
-    rec.onstart = () => { listening.active = true; updateOrb(); };
+    rec.onstart = () => {
+      listening.starting = false;
+      listening.active = true;
+      // Speech may have begun while the mic was still starting up: close it again.
+      if (!shouldListen()) { try { rec.abort(); } catch (_) { /* ignore */ } }
+      updateOrb();
+    };
     rec.onend = () => {
+      listening.starting = false;
       listening.active = false;
       updateOrb();
       clearTimeout(listening.restartTimer);
@@ -425,6 +438,8 @@
         if (r.isFinal) finalText += r[0].transcript;
         else interim += r[0].transcript;
       }
+      // Never act on anything heard while (or just after) Cook Buddy was talking.
+      if (state.speaking || Date.now() < listening.resumeAt) return;
       if (interim) setTranscript(interim.trim());
       if (finalText.trim()) handleUtterance(finalText.trim());
     };
@@ -432,15 +447,17 @@
   }
 
   function shouldListen() {
-    return listening.wanted && !state.muted && !state.speaking;
+    return listening.wanted && !state.muted && !state.speaking && Date.now() >= listening.resumeAt;
   }
 
   function syncListening() {
     const rec = listening.rec;
     if (!rec) return;
-    if (shouldListen() && !listening.active) {
-      try { rec.start(); } catch (_) { /* already starting */ }
-    } else if (!shouldListen() && listening.active) {
+    const on = listening.active || listening.starting;
+    if (shouldListen() && !on) {
+      listening.starting = true;
+      try { rec.start(); } catch (_) { listening.starting = false; }
+    } else if (!shouldListen() && on) {
       try { rec.abort(); } catch (_) { /* ignore */ }
     }
   }
@@ -560,7 +577,45 @@
     return data;
   }
 
+  function menuSentence() {
+    const r = state.fallbackRecipes;
+    if (!r.length) return "";
+    return r.length === 1 ? r[0] : `${r.slice(0, -1).join(", ")}, or ${r[r.length - 1]}`;
+  }
+
+  function askWhichRecipe() {
+    speak(`I'm in demo mode with my built-in recipes. I can help you cook ${menuSentence()}. Which one would you like?`);
+  }
+
+  function renderQuickPicks() {
+    const box = $("quickPicks");
+    box.innerHTML = "";
+    box.hidden = !state.demoMode || !state.fallbackRecipes.length;
+    if (box.hidden) return;
+    const label = document.createElement("span");
+    label.className = "chips-label";
+    label.textContent = "Built-in recipes — tap one or say its name";
+    box.appendChild(label);
+    state.fallbackRecipes.forEach((title) => {
+      const b = document.createElement("button");
+      b.className = "chip";
+      b.textContent = title;
+      b.addEventListener("click", () => {
+        unlockAudio();
+        if (SR) enableHandsFree();
+        if (!state.busy) searchRecipe(title);
+      });
+      box.appendChild(b);
+    });
+    $("micHint").textContent = `e.g. “${state.fallbackRecipes[0]} for 2”`;
+  }
+
   function handleApiError(err) {
+    if (err.code === "not_in_menu") {
+      showBanner(err.message, "info", 9000);
+      speak(err.message);
+      return;
+    }
     if (err.code === "key_not_set") {
       showBanner(err.message, "warn");
       speak("API key not set. Add your Tavily and AI keys to the env file to use this feature.");
@@ -577,10 +632,13 @@
     } catch (_) {
       state.apiStatus = { tavily_configured: false, llm_configured: false, stt_configured: false };
     }
-    const ready = state.apiStatus.tavily_configured && state.apiStatus.llm_configured;
-    el.statusBadge.textContent = ready ? "AI Ready" : "API Key Not Set";
-    el.statusBadge.className = `badge ${ready ? "badge-ok" : "badge-warn"}`;
-    el.keyBanner.hidden = ready;
+    state.demoMode = state.apiStatus.mode === "demo_fallback";
+    state.fallbackRecipes = state.apiStatus.fallback_recipes || [];
+    el.statusBadge.textContent = state.demoMode ? "Demo Mode — API keys not set" : "AI Ready";
+    el.statusBadge.className = `badge ${state.demoMode ? "badge-warn" : "badge-ok"}`;
+    el.statusBadge.title = state.demoMode ? "Using built-in recipes and rule-based coaching. Add API keys to .env for live AI." : "";
+    el.keyBanner.hidden = true; // demo mode replaces the "key not set" banner
+    renderQuickPicks();
     if (!SR) {
       el.muteIcon.textContent = "🎙️";
       el.muteText.textContent = "Tap to Talk";
@@ -609,8 +667,12 @@
       renderServings();
     }
     hideBanner();
-    setBusy(true, `Searching the web for the best “${query}” recipe for ${state.servings}…`);
-    speak(`Great choice! Let me find the best ${query} recipe for ${state.servings}.`);
+    if (state.demoMode) {
+      setBusy(true, `Opening the built-in recipe for ${state.servings}…`);
+    } else {
+      setBusy(true, `Searching the web for the best “${query}” recipe for ${state.servings}…`);
+      speak(`Great choice! Let me find the best ${query} recipe for ${state.servings}.`);
+    }
     try {
       const recipe = await api("/api/recipe", { query, servings: state.servings });
       state.recipe = recipe;
@@ -849,6 +911,10 @@
     ingredients: /^(ingredients|ingredient list|list ingredients|show ingredients|read ingredients|what do i need|what are the ingredients)$/,
     start: /^(start|ready|i'm ready|im ready|let's go|lets go|let's start|lets start|start cooking|begin|go|yes start)$/,
     newDish: /^(new dish|new recipe|start over|restart|cancel|something else|cook something else|change dish)$/,
+    yes: /^(yes|yeah|yep|yup|ya|haan|yes it is|yes they are|yes it has|yes they have|it is|they are|looks good|looks done|looks ready|it's ready|its ready|perfect|all good|good to go)$/,
+    no: /^(no|nope|nah|not yet|no not yet|not really|still raw|still pale|needs more time|need more time|more time)$/,
+    // Acknowledgements and noise: never worth a recipe search or an AI call.
+    filler: /^(ok|okay|k|hmm+|mm+|um+|uh+|ah+|oh|huh|right|alright|all right|cool|nice|wow|ha|haha|thanks|thank you|hello|hi|hey|so|and|the|a)$/,
   };
 
   function matchCommand(text) {
@@ -866,6 +932,7 @@
     const cmd = matchCommand(text);
 
     if (cmd === "stop") { stopSpeaking(); return; }
+    if (cmd === "filler") return; // e.g. "okay", "hmm": don't act on it
     if (state.busy) {
       showBanner("Still working on your last request…", "info", 2500);
       return;
@@ -873,13 +940,17 @@
 
     switch (state.phase) {
       case PHASE.DISCOVERY:
+        if (state.demoMode && (cmd || /\b(menu|options|recipes|what can you (cook|make)|what do you have|help)\b/.test(normalize(text)))) {
+          askWhichRecipe();
+          return;
+        }
         if (cmd && cmd !== "start") { speak("Tell me a dish you'd like to cook, for example, paneer butter masala for four."); return; }
         if (cmd === "start") { speak("Sure! What would you like to cook?"); return; }
         searchRecipe(text);
         return;
 
       case PHASE.PREP:
-        if (cmd === "start" || cmd === "next") { startCooking(); return; }
+        if (cmd === "start" || cmd === "next" || cmd === "yes") { startCooking(); return; }
         if (cmd === "ingredients") { readIngredients(); return; }
         if (cmd === "repeat") { readIngredients(); return; }
         if (cmd === "newDish") { resetToDiscovery(); speak("No problem. What would you like to cook instead?"); return; }
@@ -891,6 +962,22 @@
       case PHASE.QUALITY_CHECK:
         if (cmd === "repeat") { repeatStep(); return; }
         if (cmd === "next") { goToStep(state.stepIndex + 1); return; }
+        // Quick yes/no answers to the quality check: handled instantly, no AI round-trip.
+        if (state.phase === PHASE.QUALITY_CHECK && cmd === "yes") {
+          const token = state.stepToken;
+          speak("Perfect, let's keep going.").then(() => { if (token === state.stepToken) goToStep(state.stepIndex + 1); });
+          return;
+        }
+        if (state.phase === PHASE.QUALITY_CHECK && cmd === "no") {
+          startTimer(60);
+          speak("No problem. I'll give it another minute and check back with you.");
+          return;
+        }
+        // "Ready" / "yes" after an instruction with no timer means the step is done.
+        if (state.phase === PHASE.ACTIVE_STEP && !state.timer.active && (cmd === "start" || cmd === "yes")) {
+          goToStep(state.stepIndex + 1);
+          return;
+        }
         if (cmd === "ingredients") { readIngredients(); return; }
         if (cmd === "skipTimer") { if (!skipTimer()) speak("There's no timer running right now."); return; }
         if (cmd === "pause") {
@@ -944,7 +1031,8 @@
     hideBanner();
     if (SR) {
       enableHandsFree();
-      setTranscript("I'm listening — say a dish, e.g. “Hyderabadi Biryani for 4”", false);
+      if (state.demoMode) askWhichRecipe();
+      else setTranscript("I'm listening — say a dish, e.g. “Hyderabadi Biryani for 4”", false);
     } else {
       toggleRecording();
     }

@@ -156,6 +156,16 @@ code { background: #0003; padding: 1px 6px; border-radius: 6px; font-size: 0.9em
 .mic-text { font-size: 1.7rem; font-weight: 800; }
 .mic-hint { color: var(--muted); font-size: 1.05rem; }
 
+.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 760px; }
+.chips-label { width: 100%; text-align: center; color: var(--muted); font-size: 0.95rem; }
+.chip {
+  cursor: pointer; padding: 12px 20px; border-radius: 999px; font-size: 1.1rem; font-weight: 700;
+  background: #ffa72614; color: var(--text); border: 1px solid #ffa72655; transition: background .15s, transform .08s;
+}
+.chip:hover { background: #ffa72633; }
+.chip:active { transform: scale(0.96); }
+.chip:disabled { opacity: 0.45; cursor: not-allowed; }
+
 .servings { display: flex; align-items: center; gap: 16px; }
 .servings-label { color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; font-size: 0.9rem; }
 .servings-count { font-size: 2.2rem; font-weight: 800; min-width: 2ch; text-align: center; }

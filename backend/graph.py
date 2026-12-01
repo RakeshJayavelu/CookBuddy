@@ -315,6 +315,13 @@ Return ONLY a JSON object, choosing exactly one action:
 - {"action": "extend_timer", "extra_seconds": <int>, "reply": "..."} when the food needs more time (e.g. onions still pale). Pick a sensible extra time in seconds (usually 30 to 300).
 - {"action": "answer", "reply": "..."} when the cook asks a question or says something that does not finish the step. Answer using the recipe (quote scaled amounts exactly).
 
+Deciding when to advance (this matters, the cook may be talking to someone else in the kitchen):
+- Use "advance" ONLY when the cook clearly says the current step is finished or the food passed the check
+  (e.g. "done", "onions are golden now", "added the tomatoes", "yes it's thick").
+- If the message is unclear, partial, unrelated to cooking (background chatter, TV, talking to family), or just an
+  acknowledgement, do NOT advance: use "answer" with a very short reply, such as asking them to say "next" when ready.
+- When awaiting_quality_check is true and the cook says it is not ready yet, use "extend_timer".
+
 When advancing, briefly acknowledge (e.g. "Perfect, that looks great.") - do NOT read out the next step; the app will do that."""
 
 
